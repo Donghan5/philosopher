@@ -6,44 +6,59 @@
 /*   By: donghank <donghank@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2024/08/31 17:07:23 by donghank          #+#    #+#             */
-/*   Updated: 2024/09/04 12:30:52 by donghank         ###   ########.fr       */
+/*   Updated: 2026/12/24 13:25:14 by donghank         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
-#include "../includes/philo.h"
+#include "philo.h"
 
-// distroy all the mutex
-void	distroy_all_mutex(t_arg *arg)
+/*
+	Starts one thread per philosopher, then watches them until the simulation
+	is over. If a thread cannot be created, the ones already running stop.
+*/
+static int	run_simulation(t_table *table, t_philo *philos)
 {
+	int	started;
 	int	i;
 
-	pthread_mutex_destroy(&(arg->print));
-	pthread_mutex_destroy(&(arg->time));
-	pthread_mutex_destroy(&(arg->fini_mutex));
+	table->start_time = get_time();
 	i = 0;
-	while (i < arg->num_of_philo)
-	{
-		pthread_mutex_destroy(&arg->fork[i]);
-		i++;
-	}
-	free(arg->fork);
+	while (i < table->philo_count)
+		philos[i++].last_meal_time = table->start_time;
+	started = 0;
+	while (started < table->philo_count
+		&& !pthread_create(&philos[started].thread, NULL, philo_routine,
+			&philos[started]))
+		started++;
+	if (started == table->philo_count)
+		monitor(table, philos);
+	else
+		end_simulation(table);
+	i = 0;
+	while (i < started)
+		pthread_join(philos[i++].thread, NULL);
+	return (started == table->philo_count);
 }
 
-int	main(int ac, char **av)
+int	main(int argc, char **argv)
 {
-	t_arg	arg;
-	t_philo	*philo;
+	t_table	table;
+	t_philo	*philos;
+	int		success;
 
-	if (ac != 5 && ac != 6)
-		return (printf("Invalid argument number\n"), 1);
-	memset(&arg, 0, sizeof(t_arg));
-	if (init_args_element(&arg, ac, av) == 1)
-		return (printf("Fail init struct or the error occeurs in argv"), 1);
-	if (init_philo(&philo, &arg) == 1)
-		return (printf("Fail init philo struct"), 1);
-	if (create_philo_thread(&arg, philo) == 1)
-		return (printf("Fail to run philo"), 1);
-	distroy_all_mutex(&arg);
-	free(philo);
-	return (0);
+	if ((argc != 5 && argc != 6) || !parse_args(&table, argc, argv))
+	{
+		printf("Usage: %s number_of_philosophers time_to_die time_to_eat "
+			"time_to_sleep [number_of_meals]\n", argv[0]);
+		return (1);
+	}
+	if (!init_table(&table))
+		return (printf("Error: cannot create the forks\n"), 1);
+	philos = create_philos(&table);
+	success = philos && run_simulation(&table, philos);
+	if (!success)
+		printf("Error: cannot create the philosophers\n");
+	free(philos);
+	destroy_table(&table, table.philo_count);
+	return (!success);
 }

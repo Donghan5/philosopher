@@ -10,31 +10,28 @@
 #                                                                              #
 # **************************************************************************** #
 
+NAME = philo
+
 CC = cc
+CFLAGS = -Wall -Wextra -Werror -Iincludes
+LDFLAGS = -pthread
 
-# linux valgrind and helgrind
-CFLAGS = -Wall -Wextra -Werror -g3 -lpthread -Iincludes
+SRCS = srcs/main.c srcs/init.c srcs/philo.c srcs/monitor.c srcs/utils.c
+OBJS = $(SRCS:.c=.o)
 
-# this for the mac m1
-# CFLAGS = -Wall -Wextra -Werror -g3 -fsanitize=thread -lpthread -Iincludes
+all: $(NAME)
 
-# this for the mac m1 (leak check)
-# CFLAGS = -Wall -Wextra -Werror -g3 -fsanitize=address -lpthread -Iincludes
+$(NAME): $(OBJS)
+	$(CC) $(OBJS) $(LDFLAGS) -o $(NAME)
 
-TARGET = philo
-
-SRCS = srcs/init.c srcs/main.c srcs/philo.c srcs/utils.c srcs/philo_utils.c
-
-$(TARGET):
-	$(CC) $(CFLAGS) $(SRCS) -o $(TARGET)
-
-all: $(TARGET)
+%.o: %.c includes/philo.h
+	$(CC) $(CFLAGS) -pthread -c $< -o $@
 
 clean:
-	rm -rf $(TARGET)
+	rm -f $(OBJS)
 
 fclean: clean
-	rm -rf $(TARGET)
+	rm -f $(NAME)
 
 re: fclean all
 

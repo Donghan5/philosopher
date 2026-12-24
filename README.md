@@ -20,18 +20,24 @@ Times are in milliseconds. With the optional last argument, the simulation stops
 ./philo 4 310 200 100      # a philosopher dies
 ```
 
-Each line of output is a timestamp, the philosopher's number (starting at 0) and the action.
+Each line of output is a timestamp, the philosopher's number (starting at 1) and the action.
 
 ## How it works
 
-- **Forks:** each fork is a mutex. A philosopher locks their own fork, then their neighbour's.
-- **Avoiding deadlock:** half of the philosophers start with a delay based on `time_to_eat`, so neighbours do not all reach for a fork at the same moment.
-- **Death detection:** the main thread monitors the time of each philosopher's last meal and ends the simulation when `time_to_die` is exceeded.
-- **Output:** a mutex keeps lines from different threads from mixing.
+- **Forks:** each fork is a mutex, shared by two neighbours.
+- **Avoiding deadlock:** everyone takes the fork with the lower number first. With one global order, philosophers cannot wait for each other in a circle.
+- **Avoiding starvation:** philosophers with an even number start slightly later. When the number of philosophers is odd, everyone also thinks long enough for both neighbours to eat.
+- **Death detection:** the main thread checks the time of every last meal about every half millisecond and ends the simulation when `time_to_die` is reached.
+- **Shared state:** one mutex protects the meals, the end of the simulation and the output, so a death is always the last line printed.
 
-## Limitations
+## Structure
 
-- Deadlock is avoided by timing, not by a strict lock order.
-- The monitor polls continuously without sleeping, so it keeps a CPU core busy.
-- The last meal time is read by the monitor without holding its mutex.
-- The bonus part (processes and semaphores) is not implemented.
+| Path | Content |
+|---|---|
+| `philo/srcs/main.c` | Starts and joins the threads |
+| `philo/srcs/init.c` | Arguments, forks and philosophers |
+| `philo/srcs/philo.c` | What a philosopher does: eat, sleep, think |
+| `philo/srcs/monitor.c` | Detects a death or that everyone has eaten enough |
+| `philo/srcs/utils.c` | Time, output and the end of the simulation |
+
+The bonus part (processes and semaphores) is not implemented.

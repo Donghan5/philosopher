@@ -6,103 +6,99 @@
 /*   By: donghank <donghank@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2024/08/31 17:07:15 by donghank          #+#    #+#             */
-/*   Updated: 2024/09/03 18:06:45 by donghank         ###   ########.fr       */
+/*   Updated: 2026/12/24 13:25:14 by donghank         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
-#include "../includes/philo.h"
+#include "philo.h"
 
-// int init_mutex fail -> return 1
-int	init_mutex_element(t_arg *arg)
+/*
+	Returns the value of a string made only of digits, or -1 if it is not one
+	or does not fit in an int.
+*/
+static int	parse_number(char *str)
 {
-	int	idx;
+	long long	number;
+	int			i;
 
-	if (pthread_mutex_init(&(arg->print), NULL))
-		return (1);
-	if (pthread_mutex_init(&(arg->time), NULL))
-		return (1);
-	if (pthread_mutex_init(&(arg->fini_mutex), NULL))
-		return (1);
-	arg->fork = malloc(sizeof(pthread_mutex_t) * arg->num_of_philo);
-	if (!arg->fork)
-		return (1);
-	idx = 0;
-	while (idx < arg->num_of_philo)
-	{
-		if (pthread_mutex_init(&arg->fork[idx], NULL))
-			return (1);
-		idx++;
-	}
-	return (0);
+	number = 0;
+	i = 0;
+	while (str[i] >= '0' && str[i] <= '9' && number <= INT_MAX)
+		number = number * 10 + (str[i++] - '0');
+	if (i == 0 || str[i] != '\0' || number > INT_MAX)
+		return (-1);
+	return (number);
 }
 
-// init all element in the struct arg
-int	init_args_element(t_arg *arg, int ac, char **av)
+int	parse_args(t_table *table, int argc, char **argv)
 {
-	arg->num_of_philo = ft_atoi(av[1]);
-	arg->time_to_die = ft_atoi(av[2]);
-	arg->time_to_eat = ft_atoi(av[3]);
-	arg->time_to_sleep = ft_atoi(av[4]);
-	arg->start_time = get_time();
-	if (arg->num_of_philo <= 0 || arg->time_to_die < 0 \
-	|| arg->time_to_eat < 0 || arg->time_to_sleep < 0 || \
-	arg->start_time < 0)
-		return (1);
-	if (ac == 6)
+	table->philo_count = parse_number(argv[1]);
+	table->time_to_die = parse_number(argv[2]);
+	table->time_to_eat = parse_number(argv[3]);
+	table->time_to_sleep = parse_number(argv[4]);
+	table->meals_required = 0;
+	if (argc == 6)
 	{
-		arg->eat_times = ft_atoi(av[5]);
-		if (arg->eat_times <= 0)
-			return (1);
-		if (arg->num_of_philo == 1)
-			arg->eat_times = 0;
+		table->meals_required = parse_number(argv[5]);
+		if (table->meals_required <= 0)
+			return (0);
 	}
-	if (init_mutex_element(arg))
-		return (1);
-	return (0);
+	return (table->philo_count > 0 && table->time_to_die >= 0
+		&& table->time_to_eat >= 0 && table->time_to_sleep >= 0);
 }
 
-// init_philo --> make multiple philos
-// i -> create the number of the philos
-int	init_philo(t_philo **philo, t_arg *arg)
+void	destroy_table(t_table *table, int fork_count)
+{
+	while (fork_count > 0)
+		pthread_mutex_destroy(&table->forks[--fork_count]);
+	free(table->forks);
+	pthread_mutex_destroy(&table->state);
+}
+
+int	init_table(t_table *table)
 {
 	int	i;
 
+	table->is_over = 0;
+	if (pthread_mutex_init(&table->state, NULL))
+		return (0);
+	table->forks = malloc(sizeof(pthread_mutex_t) * table->philo_count);
+	if (!table->forks)
+		return (destroy_table(table, 0), 0);
 	i = 0;
-	*philo = malloc(sizeof(t_philo) * arg->num_of_philo);
-	if (!(*philo))
-		return (1);
-	while (i < arg->num_of_philo)
+	while (i < table->philo_count)
 	{
-		(*philo)[i].arg = arg;
-		(*philo)[i].id = i;
-		(*philo)[i].left = i;
-		(*philo)[i].right = (i + 1) % arg->num_of_philo;
-		(*philo)[i].last_eat_time = get_time();
-		(*philo)[i].eat_count = 0;
+		if (pthread_mutex_init(&table->forks[i], NULL))
+			return (destroy_table(table, i), 0);
 		i++;
 	}
-	return (0);
+	return (1);
 }
 
-// create multiple philo thread
-int	create_philo_thread(t_arg *arg, t_philo *philo)
+t_philo	*create_philos(t_table *table)
 {
-	int	i;
+	t_philo	*philos;
+	int		right;
+	int		i;
 
+	philos = malloc(sizeof(t_philo) * table->philo_count);
+	if (!philos)
+		return (NULL);
+	memset(philos, 0, sizeof(t_philo) * table->philo_count);
 	i = 0;
-	while (i < arg->num_of_philo)
+	while (i < table->philo_count)
 	{
-		philo[i].last_eat_time = get_time();
-		if (pthread_create(&(philo[i].thread), NULL, philo_thread, &(philo[i])))
-			return (1);
+		right = (i + 1) % table->philo_count;
+		philos[i].table = table;
+		philos[i].id = i + 1;
+		philos[i].first_fork = &table->forks[i];
+		philos[i].second_fork = &table->forks[right];
+		if (right < i)
+		{
+			philos[i].first_fork = &table->forks[right];
+			philos[i].second_fork = &table->forks[i];
+		}
 		i++;
 	}
-	monitoring(arg, philo);
-	i = 0;
-	while (i < arg->num_of_philo)
-	{
-		pthread_join(philo[i].thread, NULL);
-		i++;
-	}
-	return (0);
+	return (philos);
 }
